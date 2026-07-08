@@ -7,7 +7,9 @@ import { setupSharpCanvas, getFitLayout } from '../canvas-utils';
 export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: number }> = ({ params, zeroPhase }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [speed, setSpeed] = useState(90);
-  const [ikTargetDepth, setIkTargetDepth] = useState(65);
+  const [parkDepth, setParkDepth] = useState(-5);     // bekleme (tabla alti)
+  const [cutDepth, setCutDepth] = useState(65);       // kesim derinligi
+  const [motorOffset, setMotorOffset] = useState(0);  // kullanici ± offset [°]
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -52,7 +54,8 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
     return { bPath, cPath };
   }, [params]);
 
-  const ikResult = solveInverseKinematics(ikTargetDepth, params, zeroPhase);
+  const cutResult = solveInverseKinematics(cutDepth, params, zeroPhase);
+  const parkResult = solveInverseKinematics(parkDepth, params, zeroPhase);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -273,24 +276,62 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
         </div>
       </div>
 
-      <div className="mt-3 pt-3 border-t border-gray-200 flex items-center gap-4 text-xs text-gray-500">
+      <div className="mt-3 pt-3 border-t border-gray-200 flex flex-wrap items-center gap-x-6 gap-y-3 text-xs text-gray-500">
+
         <div className="flex items-center gap-2">
-          <span>IK Hedef:</span>
+          <span>Bekleme (park):</span>
           <input
             type="number"
-            value={ikTargetDepth}
-            onChange={e => setIkTargetDepth(parseFloat(e.target.value) || 0)}
+            value={parkDepth}
+            onChange={e => setParkDepth(parseFloat(e.target.value) || 0)}
             className="w-16 bg-white border border-gray-300 rounded px-2 py-1 text-gray-800 text-xs"
           />
           <span>mm</span>
         </div>
-        <div>
-          Aci: {ikResult.error ? (
-            <span className="text-rose-400">{ikResult.msg}</span>
+
+        <div className="flex items-center gap-2">
+          <span>Kesim:</span>
+          <input
+            type="number"
+            value={cutDepth}
+            onChange={e => setCutDepth(parseFloat(e.target.value) || 0)}
+            className="w-16 bg-white border border-gray-300 rounded px-2 py-1 text-gray-800 text-xs"
+          />
+          <span>mm</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span>Motor Offset:</span>
+          <input
+            type="number"
+            value={motorOffset}
+            onChange={e => setMotorOffset(parseFloat(e.target.value) || 0)}
+            className="w-16 bg-white border border-gray-300 rounded px-2 py-1 text-gray-800 text-xs"
+          />
+          <span>°</span>
+        </div>
+
+        <div className="border-l border-gray-300 pl-4 space-y-0.5">
+          {parkResult.error || cutResult.error ? (
+            <span className="text-rose-500">Hata: Fiziksel limit asildi</span>
           ) : (
-            <span className="text-emerald-400 font-medium">{ikResult.targetVirtualAngle.toFixed(1)}°</span>
+            <>
+              <div>
+                <span className="text-gray-400">Bekleme Açısı: </span>
+                <span className="text-indigo-600 font-semibold">{(parkResult.targetVirtualAngle + motorOffset).toFixed(1)}°</span>
+              </div>
+              <div>
+                <span className="text-gray-400">Kesim Açısı: </span>
+                <span className="text-indigo-600 font-semibold">{(cutResult.targetVirtualAngle + motorOffset).toFixed(1)}°</span>
+              </div>
+              <div className="border-t border-gray-200 pt-0.5 mt-0.5">
+                <span className="font-medium text-gray-600">Sürüş Açısı (fark): </span>
+                <span className="text-indigo-600 font-bold text-sm">{(cutResult.targetVirtualAngle - parkResult.targetVirtualAngle).toFixed(1)}°</span>
+              </div>
+            </>
           )}
         </div>
+
       </div>
     </div>
   );

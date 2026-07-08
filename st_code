@@ -8,6 +8,13 @@
 //   Y — yanal (lateral)
 //   Z — dikey (vertical), testere yukari cikar
 //   X — besleme (3. boyut, modelde yok)
+//
+// KULLANIM:
+//   Hedef_Dalma_Derinligi:
+//     Pozitif → tabla Z=0 referansinin ustunde kesim (ornek: 40mm ahsap)
+//     Negatif → tabla Z=0 referansinin altinda (testere bekleme konumu)
+//   Donus degeri: Motorun gitmesi gereken acı (mekanik offset uygulanmis)
+//   Harici motor offset: Cagri sonrasi kullanici ± ekleyebilir
 // ====================================================================
 
 FUNCTION fTestereTersKinematik : LREAL

@@ -194,6 +194,12 @@ END_FUNCTION
 // ════════════════════════════════════════════════════════════════
 //  INVERSE KINEMATICS  (hedef Z-derinligi → krank acisi)
 //  Tamamen standalone — baska fonksiyon cagirmaz.
+//
+//  KULLANIM:
+//    targetDepth: tabla Z=0 referans. Pozitif = tablanin ustu,
+//                 negatif = tablanin alti (testere bekleme).
+//    Donus: motorun gitmesi gereken acı (φ₀ offsetli).
+//    Kullanici ek olarak +/- motor offset ekleyebilir.
 // ════════════════════════════════════════════════════════════════
 FUNCTION fInverseKin : LREAL
 VAR_INPUT
