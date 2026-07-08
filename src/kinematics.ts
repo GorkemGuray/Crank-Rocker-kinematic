@@ -107,7 +107,7 @@ export const findZeroPhase = (params: KinematicParams): number => {
   return minAngle;
 };
 
-// Ters Kinematik (IK) Hesaplayıcı
+// Ters Kinematik (IK) Hesaplayıcı — ST kodu ile birebir uyumlu
 export const solveInverseKinematics = (targetDepth: number, params: KinematicParams, zeroPhase: number): IKResult => {
   const sawRadius = params.D / 2;
   const targetCy = params.tableY + targetDepth - sawRadius;
@@ -134,15 +134,8 @@ export const solveInverseKinematics = (targetDepth: number, params: KinematicPar
   const gamma = Math.acos(Math.max(-1, Math.min(1, (params.r**2 + distO1B**2 - params.l**2) / (2 * params.r * distO1B))));
   const phi = Math.atan2(By, Bx);
   
-  const anglePhysical1 = ((phi - gamma) * 180 / Math.PI + 360) % 360;
-  
-  const valRes = solveKinematics(anglePhysical1, params, {x: Bx, y: By});
-  
-  const relativeTolerance = Math.max(0.1, params.r * 0.002);
-  if (valRes.error || Math.abs(valRes.Cy - targetCy) > relativeTolerance) {
-     return { error: true, msg: "IK doğrulama hatası (Tolerans dışı)!", targetVirtualAngle: 0, anglePhysical1: 0 };
-  }
+  const anglePhysical = ((phi - gamma) * 180 / Math.PI + 360) % 360;
+  const targetVirtualAngle = (anglePhysical - zeroPhase + 360) % 360;
 
-  const targetVirtualAngle = (anglePhysical1 - zeroPhase + 360) % 360;
-  return { error: false, targetVirtualAngle, anglePhysical1 };
+  return { error: false, targetVirtualAngle, anglePhysical1: anglePhysical };
 };

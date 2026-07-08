@@ -1,0 +1,397 @@
+// ====================================================================
+// 1. TERS KİNEMATİK FONKSİYONU (FUNCTION)
+// Sysmac Studio'da "POUs -> Functions" altına yeni bir Fonksiyon oluşturun.
+// İsim: fTestereTersKinematik
+// Return Type: LREAL
+// ====================================================================
+
+FUNCTION fTestereTersKinematik : LREAL
+VAR_INPUT
+    Hedef_Dalma_Derinligi : LREAL; 
+    TestereCap            : LREAL; 
+    Tabla_Y               : LREAL; 
+    r                     : LREAL; 
+    l                     : LREAL; 
+    dx                    : LREAL; 
+    dy                    : LREAL; 
+    O2C                   : LREAL; 
+    CB                    : LREAL;  
+    Alfa_Deg              : LREAL;   
+    Mekanik_Offset_Acisi  : LREAL; // PLC'nin Init bloğunda bulduğu sıfır noktası
+END_VAR
+VAR_OUTPUT
+    IK_Hata               : BOOL;
+END_VAR
+VAR
+    Alfa_Rad, O2B_Len, Beta_Rad : LREAL;
+    IK_Hedef_Cy, IK_Sin_TetaC, IK_TetaC, IK_TetaB : LREAL;
+    IK_Bx, IK_By, IK_Dist_O1B, IK_Gamma, IK_Phi, IK_Matematiksel_Aci : LREAL;
+    Temp_X, Temp_Y, Temp_Atan2 : LREAL; 
+    Val_Aci_Rad, Val_Ax, Val_Ay, Val_Dist_AO2, Val_aa, Val_h, Val_P2x, Val_P2y : LREAL;
+    Val_B1x, Val_B1y, Val_B2x, Val_B2y, Val_Dist_B1, Val_Dist_B2 : LREAL;
+    Val_Bx, Val_Byy, Val_Temp_X, Val_Temp_Y, Val_Temp_Atan2, Val_Teta_B, Val_Teta_C, Val_Cy : LREAL;
+    HEDEF_MOTOR_ACISI : LREAL;
+END_VAR
+
+// Ters Kinematik Geometri Çözümü
+Alfa_Rad := DegToRad(Alfa_Deg);
+O2B_Len := SQRT(O2C*O2C + CB*CB - 2.0*O2C*CB*COS(3.14159265359 - Alfa_Rad));
+
+IF O2B_Len > 0.0 THEN
+    Beta_Rad := ACOS( (O2C*O2C + O2B_Len*O2B_Len - CB*CB) / (2.0 * O2C * O2B_Len) );
+ELSE
+    Beta_Rad := 0.0;
+END_IF;
+
+IK_Hedef_Cy := Tabla_Y + Hedef_Dalma_Derinligi - (TestereCap / 2.0);
+IK_Sin_TetaC := (IK_Hedef_Cy - dy) / O2C;
+
+IF ABS(IK_Sin_TetaC) <= 1.0 THEN
+    IK_TetaC := 3.14159265359 - ASIN(IK_Sin_TetaC); 
+    IK_TetaB := IK_TetaC + Beta_Rad;
+    
+    IK_Bx := dx + O2B_Len * COS(IK_TetaB);
+    IK_By := dy + O2B_Len * SIN(IK_TetaB);
+    
+    IK_Dist_O1B := SQRT(IK_Bx*IK_Bx + IK_By*IK_By);
+    
+    IF (IK_Dist_O1B <= r + l) AND (IK_Dist_O1B >= ABS(r - l)) THEN
+        IK_Gamma := ACOS((r*r + IK_Dist_O1B*IK_Dist_O1B - l*l) / (2.0 * r * IK_Dist_O1B));
+        
+        Temp_Y := IK_By; 
+        Temp_X := IK_Bx;
+        IF Temp_X > 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X);
+        ELSIF Temp_X < 0.0 AND Temp_Y >= 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) + 3.14159265359;
+        ELSIF Temp_X < 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) - 3.14159265359;
+        ELSIF Temp_X = 0.0 AND Temp_Y > 0.0 THEN Temp_Atan2 := 3.14159265359 / 2.0;
+        ELSIF Temp_X = 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := -3.14159265359 / 2.0;
+        ELSE Temp_Atan2 := 0.0; END_IF;
+        
+        IK_Phi := Temp_Atan2;
+        
+        IK_Matematiksel_Aci := ((IK_Phi - IK_Gamma) * 180.0 / 3.14159265359) + 360.0;
+        IK_Matematiksel_Aci := IK_Matematiksel_Aci - (LREAL_TO_DINT(IK_Matematiksel_Aci) / 360 * 360.0); 
+        
+        HEDEF_MOTOR_ACISI := IK_Matematiksel_Aci - Mekanik_Offset_Acisi;
+        IF HEDEF_MOTOR_ACISI < 0.0 THEN
+             HEDEF_MOTOR_ACISI := HEDEF_MOTOR_ACISI + 360.0;
+        END_IF;
+        
+        IK_Hata := FALSE;
+
+        // Validation (Bulunan açının doğruluğunu test etme)
+        IF NOT IK_Hata THEN
+            Val_Aci_Rad := DegToRad(IK_Matematiksel_Aci);
+            Val_Ax := r * COS(Val_Aci_Rad);
+            Val_Ay := r * SIN(Val_Aci_Rad);
+            Val_Dist_AO2 := SQRT( (dx - Val_Ax)*(dx - Val_Ax) + (dy - Val_Ay)*(dy - Val_Ay) );
+            
+            IF (Val_Dist_AO2 <= (l + O2B_Len)) AND (Val_Dist_AO2 >= ABS(l - O2B_Len)) THEN
+                Val_aa := (l*l - O2B_Len*O2B_Len + Val_Dist_AO2*Val_Dist_AO2) / (2.0 * Val_Dist_AO2);
+                Val_h := SQRT(ABS(l*l - Val_aa*Val_aa));
+                Val_P2x := Val_Ax + (Val_aa / Val_Dist_AO2) * (dx - Val_Ax);
+                Val_P2y := Val_Ay + (Val_aa / Val_Dist_AO2) * (dy - Val_Ay);
+                
+                Val_B1x := Val_P2x - (Val_h / Val_Dist_AO2) * (dy - Val_Ay);
+                Val_B1y := Val_P2y + (Val_h / Val_Dist_AO2) * (dx - Val_Ax);
+                Val_B2x := Val_P2x + (Val_h / Val_Dist_AO2) * (dy - Val_Ay);
+                Val_B2y := Val_P2y - (Val_h / Val_Dist_AO2) * (dx - Val_Ax);
+
+                // Validation'da nominal (default) branch seçilir
+                Val_Bx := Val_B1x; Val_Byy := Val_B1y;
+
+                Val_Temp_Y := Val_Byy - dy; 
+                Val_Temp_X := Val_Bx - dx;
+                IF Val_Temp_X > 0.0 THEN Val_Temp_Atan2 := ATAN(Val_Temp_Y / Val_Temp_X);
+                ELSIF Val_Temp_X < 0.0 AND Val_Temp_Y >= 0.0 THEN Val_Temp_Atan2 := ATAN(Val_Temp_Y / Val_Temp_X) + 3.14159265359;
+                ELSIF Val_Temp_X < 0.0 AND Val_Temp_Y < 0.0 THEN Val_Temp_Atan2 := ATAN(Val_Temp_Y / Val_Temp_X) - 3.14159265359;
+                ELSIF Val_Temp_X = 0.0 AND Val_Temp_Y > 0.0 THEN Val_Temp_Atan2 := 3.14159265359 / 2.0;
+                ELSIF Val_Temp_X = 0.0 AND Val_Temp_Y < 0.0 THEN Val_Temp_Atan2 := -3.14159265359 / 2.0;
+                ELSE Val_Temp_Atan2 := 0.0; END_IF;
+
+                Val_Teta_B := Val_Temp_Atan2;
+                Val_Teta_C := Val_Teta_B - Beta_Rad; 
+                Val_Cy := dy + O2C * SIN(Val_Teta_C);
+
+                IF ABS(Val_Cy - IK_Hedef_Cy) > 0.05 THEN
+                    IK_Hata := TRUE;
+                END_IF;
+            ELSE
+                IK_Hata := TRUE;
+            END_IF;
+        END_IF;
+
+    ELSE
+        IK_Hata := TRUE; 
+    END_IF;
+ELSE
+    IK_Hata := TRUE; 
+END_IF;
+
+// Fonksiyondan değeri döndür
+IF IK_Hata THEN
+    fTestereTersKinematik := 0.0;
+ELSE
+    fTestereTersKinematik := HEDEF_MOTOR_ACISI;
+END_IF;
+
+
+// ====================================================================
+// 2. ANA PROGRAM (PROGRAM)
+// ====================================================================
+
+PROGRAM TestereKinematik
+VAR
+    // ==========================================================
+    // GİRİŞ DEĞİŞKENLERİ (INPUTS)
+    // ==========================================================
+    Enable                : BOOL := TRUE;  // Blok yetki girişi
+    MotorAktuelAci        : LREAL; // Ana tahriğin açısı, derece (0.0 - 360.0). 
+    Hedef_Dalma_Derinligi : LREAL; // HMI'dan girilen hedef kesim derinliği (mm).
+                                   
+    TestereCap            : LREAL := 400.0; 
+    AhsapKalinlik         : LREAL := 40.0;
+    AhsapGenislik         : LREAL := 120.0;
+    Tabla_Y               : LREAL := 525.0; 
+    Dayama_X              : LREAL := 260.0;
+    
+    // ==========================================================
+    // SABİTLER (MAKİNE CAD ÖLÇÜLERİ)
+    // ==========================================================
+    r                     : LREAL := 90.0; 
+    l                     : LREAL := 320.0; 
+    dx                    : LREAL := 610.0; 
+    dy                    : LREAL := 210.0; 
+    O2C                   : LREAL := 460.0; 
+    CB                    : LREAL := 90.0;  
+    Alfa_Deg              : LREAL := 0.0;   
+    
+    // ==========================================================
+    // İÇ DEĞİŞKENLER (MATEMATİKSEL İŞLEMLER İÇİN)
+    // ==========================================================
+    Init_Tamamlandi       : BOOL := FALSE; 
+    Mekanik_Offset_Acisi  : LREAL;         
+    Init_Test_Aci         : LREAL;
+    Init_Min_Cy           : LREAL;
+    Init_Max_Cy           : LREAL; 
+    Init_Max_Cx           : LREAL; 
+    i                     : DINT;          
+
+    Matematiksel_Aci, Aci_Rad, Alfa_Rad, Ax, Ay, O2B_Len, Beta_Rad : LREAL;
+    Dist_AO2, aa, h, P2x, P2y, Bx, Byy, Teta_B, Teta_C, Cx, Cy : LREAL;
+    TestereUstUc_Y  : LREAL;
+    
+    B1x, B1y, B2x, B2y : LREAL;
+    Dist_B1, Dist_B2   : LREAL;
+    Last_Bx            : LREAL := 0.0;
+    Last_By            : LREAL := 0.0;
+
+    Temp_X, Temp_Y, Temp_Atan2 : LREAL; 
+    Ahsap_Sol_X, Mesafe_Sol, Mesafe_Sag, Max_Mesafe, Delta_Y : LREAL;
+
+    // ==========================================================
+    // ÇIKIŞ DEĞİŞKENLERİ (OUTPUTS)
+    // ==========================================================
+    KesimDerinligi        : LREAL; 
+    HEDEF_MOTOR_ACISI     : LREAL; 
+    MinTestereCap         : LREAL; 
+    Testere_Ymax          : LREAL; 
+    Error                 : BOOL;  
+    IK_Hata               : BOOL;  
+END_VAR
+
+// ==============================================================
+// Enable Kontrolü
+// ==============================================================
+IF NOT Enable THEN
+    Init_Tamamlandi := FALSE;
+    Error := FALSE;
+    IK_Hata := FALSE;
+    TestereUstUc_Y := 0.0;
+    KesimDerinligi := 0.0;
+    HEDEF_MOTOR_ACISI := 0.0;
+    MinTestereCap := 0.0;
+    Testere_Ymax := 0.0;
+    RETURN;
+END_IF;
+
+// ==============================================================
+// BÖLÜM 0: İLK ÇALIŞMA (BAŞLATMA) OFFSET HESABI
+// ==============================================================
+IF NOT Init_Tamamlandi THEN
+    Init_Min_Cy := 999999.0;
+    Init_Max_Cy := -999999.0;
+    
+    Alfa_Rad := DegToRad(Alfa_Deg);
+    O2B_Len := SQRT(O2C*O2C + CB*CB - 2.0*O2C*CB*COS(3.14159265359 - Alfa_Rad));
+
+    IF O2B_Len > 0.0 THEN
+        Beta_Rad := ACOS( (O2C*O2C + O2B_Len*O2B_Len - CB*CB) / (2.0 * O2C * O2B_Len) );
+    ELSE
+        Beta_Rad := 0.0;
+    END_IF;
+
+    FOR i := 0 TO 3599 DO
+        Init_Test_Aci := DINT_TO_LREAL(i) / 10.0;
+        Aci_Rad := DegToRad(Init_Test_Aci);
+
+        Ax := r * COS(Aci_Rad);
+        Ay := r * SIN(Aci_Rad);
+        Dist_AO2 := SQRT( (dx - Ax)*(dx - Ax) + (dy - Ay)*(dy - Ay) );
+
+        IF (Dist_AO2 <= (l + O2B_Len)) AND (Dist_AO2 >= ABS(l - O2B_Len)) THEN
+            aa := (l*l - O2B_Len*O2B_Len + Dist_AO2*Dist_AO2) / (2.0 * Dist_AO2);
+            h := SQRT(ABS(l*l - aa*aa));
+            
+            P2x := Ax + (aa / Dist_AO2) * (dx - Ax);
+            P2y := Ay + (aa / Dist_AO2) * (dy - Ay);
+            
+            Bx := P2x - (h / Dist_AO2) * (dy - Ay);
+            Byy := P2y + (h / Dist_AO2) * (dx - Ax);
+
+            Temp_Y := Byy - dy; 
+            Temp_X := Bx - dx;
+            IF Temp_X > 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X);
+            ELSIF Temp_X < 0.0 AND Temp_Y >= 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) + 3.14159265359;
+            ELSIF Temp_X < 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) - 3.14159265359;
+            ELSIF Temp_X = 0.0 AND Temp_Y > 0.0 THEN Temp_Atan2 := 3.14159265359 / 2.0;
+            ELSIF Temp_X = 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := -3.14159265359 / 2.0;
+            ELSE Temp_Atan2 := 0.0; END_IF;
+
+            Teta_B := Temp_Atan2;
+            Teta_C := Teta_B - Beta_Rad; 
+            Cx := dx + O2C * COS(Teta_C);
+            Cy := dy + O2C * SIN(Teta_C);
+
+            IF Cy < Init_Min_Cy THEN
+                Init_Min_Cy := Cy;
+                Mekanik_Offset_Acisi := Init_Test_Aci; 
+            END_IF;
+            
+            IF Cy > Init_Max_Cy THEN
+                Init_Max_Cy := Cy;
+                Init_Max_Cx := Cx;
+            END_IF;
+        END_IF;
+    END_FOR;
+    
+    Last_Bx := 0.0; 
+    Last_By := 0.0;
+    Init_Tamamlandi := TRUE; 
+END_IF;
+
+// ==============================================================
+// BÖLÜM 1: İLERİ KİNEMATİK (Gerçek Zamanlı Anlık Pozisyon)
+// ==============================================================
+
+Matematiksel_Aci := MotorAktuelAci + Mekanik_Offset_Acisi;
+IF Matematiksel_Aci >= 360.0 THEN
+    Matematiksel_Aci := Matematiksel_Aci - 360.0;
+END_IF;
+
+Aci_Rad := DegToRad(Matematiksel_Aci);
+Alfa_Rad := DegToRad(Alfa_Deg);
+
+Ax := r * COS(Aci_Rad);
+Ay := r * SIN(Aci_Rad);
+
+O2B_Len := SQRT(O2C*O2C + CB*CB - 2.0*O2C*CB*COS(3.14159265359 - Alfa_Rad));
+
+IF O2B_Len > 0.0 THEN
+    Beta_Rad := ACOS( (O2C*O2C + O2B_Len*O2B_Len - CB*CB) / (2.0 * O2C * O2B_Len) );
+ELSE
+    Beta_Rad := 0.0;
+END_IF;
+
+Dist_AO2 := SQRT( (dx - Ax)*(dx - Ax) + (dy - Ay)*(dy - Ay) );
+
+IF (Dist_AO2 > (l + O2B_Len)) OR (Dist_AO2 < ABS(l - O2B_Len)) THEN
+    Error := TRUE;
+    TestereUstUc_Y := 0.0;
+ELSE
+    Error := FALSE;
+    aa := (l*l - O2B_Len*O2B_Len + Dist_AO2*Dist_AO2) / (2.0 * Dist_AO2);
+    h := SQRT(ABS(l*l - aa*aa));
+
+    P2x := Ax + (aa / Dist_AO2) * (dx - Ax);
+    P2y := Ay + (aa / Dist_AO2) * (dy - Ay);
+
+    B1x := P2x - (h / Dist_AO2) * (dy - Ay);
+    B1y := P2y + (h / Dist_AO2) * (dx - Ax);
+    
+    B2x := P2x + (h / Dist_AO2) * (dy - Ay);
+    B2y := P2y - (h / Dist_AO2) * (dx - Ax);
+
+    IF (Last_Bx = 0.0) AND (Last_By = 0.0) THEN
+        Bx := B1x; Byy := B1y;
+    ELSE
+        Dist_B1 := SQRT((B1x - Last_Bx)*(B1x - Last_Bx) + (B1y - Last_By)*(B1y - Last_By));
+        Dist_B2 := SQRT((B2x - Last_Bx)*(B2x - Last_Bx) + (B2y - Last_By)*(B2y - Last_By));
+        
+        IF Dist_B1 <= Dist_B2 THEN
+            Bx := B1x; Byy := B1y;
+        ELSE
+            Bx := B2x; Byy := B2y;
+        END_IF;
+    END_IF;
+    
+    Last_Bx := Bx;
+    Last_By := Byy;
+
+    Temp_Y := Byy - dy; 
+    Temp_X := Bx - dx;
+    IF Temp_X > 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X);
+    ELSIF Temp_X < 0.0 AND Temp_Y >= 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) + 3.14159265359;
+    ELSIF Temp_X < 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := ATAN(Temp_Y / Temp_X) - 3.14159265359;
+    ELSIF Temp_X = 0.0 AND Temp_Y > 0.0 THEN Temp_Atan2 := 3.14159265359 / 2.0;
+    ELSIF Temp_X = 0.0 AND Temp_Y < 0.0 THEN Temp_Atan2 := -3.14159265359 / 2.0;
+    ELSE Temp_Atan2 := 0.0; END_IF;
+    
+    Teta_B := Temp_Atan2;
+    Teta_C := Teta_B - Beta_Rad; 
+
+    Cx := dx + O2C * COS(Teta_C);
+    Cy := dy + O2C * SIN(Teta_C);
+
+    TestereUstUc_Y := Cy + (TestereCap / 2.0);
+END_IF;
+
+KesimDerinligi := TestereUstUc_Y - Tabla_Y;
+
+Testere_Ymax := (Init_Max_Cy + (TestereCap / 2.0)) - Tabla_Y;
+
+Ahsap_Sol_X := Dayama_X - AhsapGenislik;
+Mesafe_Sol := ABS(Init_Max_Cx - Ahsap_Sol_X);
+Mesafe_Sag := ABS(Init_Max_Cx - Dayama_X);
+
+IF Mesafe_Sol > Mesafe_Sag THEN
+    Max_Mesafe := Mesafe_Sol;
+ELSE
+    Max_Mesafe := Mesafe_Sag;
+END_IF;
+
+Delta_Y := (Tabla_Y + AhsapKalinlik) - Init_Max_Cy;
+
+IF Delta_Y > 0.0 THEN
+    MinTestereCap := SQRT((Max_Mesafe * Max_Mesafe) + (Delta_Y * Delta_Y)) * 2.0;
+ELSE
+    MinTestereCap := Max_Mesafe * 2.0;
+END_IF;
+
+// ==============================================================
+// BÖLÜM 2: YENİ TERS KİNEMATİK FONKSİYON ÇAĞRISI
+// ==============================================================
+HEDEF_MOTOR_ACISI := fTestereTersKinematik(
+    Hedef_Dalma_Derinligi := Hedef_Dalma_Derinligi,
+    TestereCap            := TestereCap,
+    Tabla_Y               := Tabla_Y,
+    r                     := r,
+    l                     := l,
+    dx                    := dx,
+    dy                    := dy,
+    O2C                   := O2C,
+    CB                    := CB,
+    Alfa_Deg              := Alfa_Deg,
+    Mekanik_Offset_Acisi  := Mekanik_Offset_Acisi,
+    IK_Hata               => IK_Hata
+);

@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
-import { Play, PenTool, Code, Download, ChevronDown, ChevronUp } from 'lucide-react';
+import { Play, PenTool, Code, Terminal, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import { KinematicParams } from './types';
 import { findZeroPhase } from './kinematics';
 import { InputField } from './components/InputField';
 import { BlueprintCanvas } from './components/BlueprintCanvas';
 import { SimulationCanvas } from './components/SimulationCanvas';
 import { StrokeDiagramCanvas } from './components/StrokeDiagramCanvas';
+import { PLCCodeViewer } from './components/PLCCodeViewer';
 
 const PRESETS = [
   {
@@ -38,7 +39,7 @@ const PRESETS = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'simulation' | 'blueprint' | 'stroke'>('simulation');
+  const [activeTab, setActiveTab] = useState<'simulation' | 'blueprint' | 'stroke' | 'plc'>('simulation');
   const [showParams, setShowParams] = useState(true);
   const [params, setParams] = useState<KinematicParams>(PRESETS[0].params);
   const zeroPhase = useMemo(() => findZeroPhase(params), [params]);
@@ -62,6 +63,7 @@ export default function App() {
     { id: 'simulation' as const, label: 'Simulasyon', icon: Play },
     { id: 'blueprint' as const, label: 'Semalar', icon: PenTool },
     { id: 'stroke' as const, label: 'Strok', icon: Code },
+    { id: 'plc' as const, label: 'PLC ST', icon: Terminal },
   ];
 
   return (
@@ -155,6 +157,7 @@ export default function App() {
         {activeTab === 'blueprint' && <BlueprintCanvas params={params} />}
         {activeTab === 'simulation' && <SimulationCanvas params={params} zeroPhase={zeroPhase} />}
         {activeTab === 'stroke' && <StrokeDiagramCanvas params={params} />}
+        {activeTab === 'plc' && <PLCCodeViewer params={params} zeroPhase={zeroPhase} />}
 
       </div>
     </div>
