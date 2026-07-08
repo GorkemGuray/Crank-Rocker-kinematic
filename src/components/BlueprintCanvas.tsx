@@ -26,44 +26,33 @@ export const BlueprintCanvas: React.FC<{ params: KinematicParams }> = ({ params 
     ctx.fillStyle = '#fafafa';
     ctx.fillRect(0, 0, canvasWidth, H);
 
-    const { scale, offsetX, offsetY } = getFitLayout(canvasWidth, H, params);
-    const rx = (x: number) => offsetX + x * scale;
-    const ry = (y: number) => offsetY - y * scale;
+    const { scale, offsetY: offY, offsetZ: offZ } = getFitLayout(canvasWidth, H, params);
+    const sy = (y: number) => offY + y * scale;   // real Y → canvas X
+    const sz = (z: number) => offZ - z * scale;   // real Z → canvas Y
     const pos = solveKinematics(45, params);
 
-    // colour palette
     const c = {
-      axis: '#94a3b8',
-      dim: '#64748b',
-      dimDash: '#cbd5e1',
-      crank: '#059669',
-      conrod: '#2563eb',
-      rocker: '#ea580c',
-      pinOfs: '#dc2626',
-      table: '#92400e',
-      saw: '#475569',
-      label: '#1e293b',
+      axis: '#94a3b8', dim: '#64748b', dimDash: '#cbd5e1',
+      crank: '#059669', conrod: '#2563eb', rocker: '#ea580c',
+      pinOfs: '#dc2626', table: '#92400e', saw: '#475569', label: '#1e293b',
     };
 
-    // ── helpers (real coords) ──
-    const line = (x1: number, y1: number, x2: number, y2: number, color: string, w: number, dash: number[] = []) => {
+    const line = (y1: number, z1: number, y2: number, z2: number, color: string, w: number, dash: number[] = []) => {
       ctx.beginPath();
       if (dash.length) ctx.setLineDash(dash);
       ctx.strokeStyle = color;
       ctx.lineWidth = w;
-      ctx.moveTo(rx(x1), ry(y1)); ctx.lineTo(rx(x2), ry(y2));
+      ctx.moveTo(sy(y1), sz(z1)); ctx.lineTo(sy(y2), sz(z2));
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    const lbl = (x: number, y: number, str: string, size = 10, color = c.label, align: CanvasTextAlign = 'left') => {
+    const lbl = (y: number, z: number, str: string, size = 10, color = c.label, align: CanvasTextAlign = 'left') => {
       ctx.fillStyle = color;
       ctx.font = `500 ${size}px Inter, system-ui`;
       ctx.textAlign = align;
       ctx.textBaseline = 'middle';
-      ctx.fillText(str, rx(x), ry(y));
+      ctx.fillText(str, sy(y), sz(z));
     };
-
-    // ── helpers (pixel coords) ──
     const plbl = (px: number, py: number, str: string, size = 10, color = c.label, align: CanvasTextAlign = 'left') => {
       ctx.fillStyle = color;
       ctx.font = `500 ${size}px Inter, system-ui`;
@@ -72,102 +61,93 @@ export const BlueprintCanvas: React.FC<{ params: KinematicParams }> = ({ params 
       ctx.fillText(str, px, py);
     };
 
-    // ──────────── 1. Center lines ────────────
-    line(-120, 0, params.dx + 160, 0, c.axis, 0.8, [6, 4]);
+    // 1. Centre line (horizontal reference, Z=0)
+    line(-120, 0, params.dy + 160, 0, c.axis, 0.8, [6, 4]);
 
-    // ──────────── 2. Links ────────────
-    // crank
-    line(0, 0, pos.Ax, pos.Ay, c.crank, 2.5);
-    lbl(pos.Ax / 2, pos.Ay / 2 + 14, `r = ${params.r}`, 10, c.crank, 'center');
-    // conrod
-    line(pos.Ax, pos.Ay, pos.Bx, pos.By, c.conrod, 2.5);
-    lbl((pos.Ax + pos.Bx) / 2, (pos.Ay + pos.By) / 2 + 14, `l = ${params.l}`, 10, c.conrod, 'center');
-    // rocker
-    line(pos.O2x, pos.O2y, pos.Cx, pos.Cy, c.rocker, 3);
-    lbl((pos.O2x + pos.Cx) / 2 + 16, (pos.O2y + pos.Cy) / 2, `O₂C = ${params.o2c}`, 10, c.rocker, 'center');
-    // pin offset
-    line(pos.Cx, pos.Cy, pos.Bx, pos.By, c.pinOfs, 2.5);
+    // 2. Links
+    line(0, 0, pos.Ay, pos.Az, c.crank, 2.5);
+    lbl(pos.Ay / 2, pos.Az / 2 + 14, `r = ${params.r}`, 10, c.crank, 'center');
+    line(pos.Ay, pos.Az, pos.By, pos.Bz, c.conrod, 2.5);
+    lbl((pos.Ay + pos.By) / 2, (pos.Az + pos.Bz) / 2 + 14, `l = ${params.l}`, 10, c.conrod, 'center');
+    line(pos.O2y, pos.O2z, pos.Cy, pos.Cz, c.rocker, 3);
+    lbl((pos.O2y + pos.Cy) / 2 + 16, (pos.O2z + pos.Cz) / 2, `O₂C = ${params.o2c}`, 10, c.rocker, 'center');
+    line(pos.Cy, pos.Cz, pos.By, pos.Bz, c.pinOfs, 2.5);
     if (params.cb > 0) {
-      lbl((pos.Cx + pos.Bx) / 2 + 16, (pos.Cy + pos.By) / 2, `CB = ${params.cb}`, 10, c.pinOfs, 'center');
+      lbl((pos.Cy + pos.By) / 2 + 16, (pos.Cz + pos.Bz) / 2, `CB = ${params.cb}`, 10, c.pinOfs, 'center');
     }
 
-    // ──────────── 3. Dimensions (pixel-space) ────────────
-    const dimYpx = ry(Math.min(0, params.dy) - 30); // y-level for horizontal dims
+    // 3. Dimensions (pixel-space)
+    const dimZpx = sz(Math.min(0, params.dz) - 30);
 
-    // horizontal: dx
-    const o1px = rx(0);
-    const o2px = rx(params.dx);
+    // Horizontal: dy
+    const o1px = sy(0);
+    const o2px = sy(params.dy);
     ctx.strokeStyle = c.dim;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(o1px, dimYpx); ctx.lineTo(o2px, dimYpx);
+    ctx.moveTo(o1px, dimZpx); ctx.lineTo(o2px, dimZpx);
     ctx.stroke();
-    // ticks
     ctx.beginPath();
-    ctx.moveTo(o1px, dimYpx - 4); ctx.lineTo(o1px, dimYpx + 4);
-    ctx.moveTo(o2px, dimYpx - 4); ctx.lineTo(o2px, dimYpx + 4);
+    ctx.moveTo(o1px, dimZpx - 4); ctx.lineTo(o1px, dimZpx + 4);
+    ctx.moveTo(o2px, dimZpx - 4); ctx.lineTo(o2px, dimZpx + 4);
     ctx.stroke();
-    // extension lines
     ctx.strokeStyle = c.dimDash;
     ctx.lineWidth = 0.5;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.moveTo(o1px, ry(0)); ctx.lineTo(o1px, dimYpx - 6);
-    ctx.moveTo(o2px, ry(params.dy)); ctx.lineTo(o2px, dimYpx - 6);
+    ctx.moveTo(o1px, sz(0)); ctx.lineTo(o1px, dimZpx - 6);
+    ctx.moveTo(o2px, sz(params.dz)); ctx.lineTo(o2px, dimZpx - 6);
     ctx.stroke();
     ctx.setLineDash([]);
-    // label
-    plbl((o1px + o2px) / 2, dimYpx - 12, `dx = ${params.dx}`, 10, c.dim, 'center');
+    plbl((o1px + o2px) / 2, dimZpx - 12, `dy = ${params.dy}`, 10, c.dim, 'center');
 
-    // vertical: dy
-    if (params.dy !== 0) {
-      const dimXpx = rx(params.dx) + 32;
-      const oy0 = ry(0);
-      const oydy = ry(params.dy);
+    // Vertical: dz
+    if (params.dz !== 0) {
+      const dimYpx = sy(params.dy) + 32;
+      const z0 = sz(0);
+      const zdz = sz(params.dz);
       ctx.strokeStyle = c.dim;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(dimXpx, oy0); ctx.lineTo(dimXpx, oydy);
+      ctx.moveTo(dimYpx, z0); ctx.lineTo(dimYpx, zdz);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(dimXpx - 4, oy0); ctx.lineTo(dimXpx + 4, oy0);
-      ctx.moveTo(dimXpx - 4, oydy); ctx.lineTo(dimXpx + 4, oydy);
+      ctx.moveTo(dimYpx - 4, z0); ctx.lineTo(dimYpx + 4, z0);
+      ctx.moveTo(dimYpx - 4, zdz); ctx.lineTo(dimYpx + 4, zdz);
       ctx.stroke();
       ctx.strokeStyle = c.dimDash;
       ctx.lineWidth = 0.5;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(rx(0), oy0); ctx.lineTo(dimXpx + 5, oy0);
-      ctx.moveTo(rx(params.dx), oydy); ctx.lineTo(dimXpx + 5, oydy);
+      ctx.moveTo(sy(0), z0); ctx.lineTo(dimYpx + 5, z0);
+      ctx.moveTo(sy(params.dy), zdz); ctx.lineTo(dimYpx + 5, zdz);
       ctx.stroke();
       ctx.setLineDash([]);
-      plbl(dimXpx + 18, (oy0 + oydy) / 2, `dy = ${params.dy}`, 10, c.dim, 'center');
+      plbl(dimYpx + 18, (z0 + zdz) / 2, `dz = ${params.dz}`, 10, c.dim, 'center');
     }
 
-    // ──────────── 4. Table ────────────
-    line(-60, params.tableY, params.dx + 120, params.tableY, c.table, 1.5, [6, 3]);
-    const tpx = rx(params.dx + 10);
-    const tpy = ry(params.tableY + 12);
+    // 4. Table
+    line(-60, params.tableZ, params.dy + 120, params.tableZ, c.table, 1.5, [6, 3]);
+    const tpx = sy(params.dy + 10);
+    const tpy = sz(params.tableZ + 12);
     plbl(tpx, tpy, 'TABLA', 9, c.table, 'left');
 
-    // ──────────── 5. Saw blade ────────────
+    // 5. Saw blade
     const sr = params.D / 2;
     ctx.beginPath();
-    ctx.arc(rx(pos.Cx), ry(pos.Cy), sr * scale, 0, 2 * Math.PI);
+    ctx.arc(sy(pos.Cy), sz(pos.Cz), sr * scale, 0, 2 * Math.PI);
     ctx.strokeStyle = c.saw;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = 'rgba(148, 163, 184, 0.10)';
     ctx.fill();
-    // centre cross
     const cr = 5;
-    line(pos.Cx - cr, pos.Cy, pos.Cx + cr, pos.Cy, c.saw, 1);
-    line(pos.Cx, pos.Cy - cr, pos.Cx, pos.Cy + cr, c.saw, 1);
-    // diameter label at 45°
+    line(pos.Cy - cr, pos.Cz, pos.Cy + cr, pos.Cz, c.saw, 1);
+    line(pos.Cy, pos.Cz - cr, pos.Cy, pos.Cz + cr, c.saw, 1);
     const dang = Math.PI / 4;
-    lbl(pos.Cx + sr * 0.65 * Math.cos(dang), pos.Cy + sr * 0.65 * Math.sin(dang), `ø${params.D}`, 10, c.saw, 'center');
+    lbl(pos.Cy + sr * 0.65 * Math.cos(dang), pos.Cz + sr * 0.65 * Math.sin(dang), `ø${params.D}`, 10, c.saw, 'center');
 
-    // ──────────── 6. Joint labels (pixel-space to avoid overlap) ────────────
+    // 6. Joint labels (pixel-space)
     const pin = (px: number, py: number, label: string) => {
       ctx.beginPath();
       ctx.arc(px, py, 4, 0, 2 * Math.PI);
@@ -175,27 +155,26 @@ export const BlueprintCanvas: React.FC<{ params: KinematicParams }> = ({ params 
       ctx.fill();
       plbl(px + 10, py - 10, label, 11, c.label, 'left');
     };
-    pin(rx(0), ry(0), 'O₁');
-    pin(rx(pos.O2x), ry(pos.O2y), 'O₂');
-    pin(rx(pos.Ax), ry(pos.Ay), 'A');
-    pin(rx(pos.Bx), ry(pos.By), 'B');
-    pin(rx(pos.Cx), ry(pos.Cy), 'C');
+    pin(sy(0), sz(0), 'O₁');
+    pin(sy(pos.O2y), sz(pos.O2z), 'O₂');
+    pin(sy(pos.Ay), sz(pos.Az), 'A');
+    pin(sy(pos.By), sz(pos.Bz), 'B');
+    pin(sy(pos.Cy), sz(pos.Cz), 'C');
 
-    // ──────────── 7. O₁ reference circle ────────────
+    // 7. O₁ reference circle
     ctx.beginPath();
-    ctx.arc(rx(0), ry(0), 8, 0, 2 * Math.PI);
+    ctx.arc(sy(0), sz(0), 8, 0, 2 * Math.PI);
     ctx.strokeStyle = c.axis;
     ctx.lineWidth = 0.8;
     ctx.stroke();
-    plbl(rx(0), ry(0) + 18, 'ORIJIN', 8, c.axis, 'center');
+    plbl(sy(0), sz(0) + 18, 'ORIJIN', 8, c.axis, 'center');
 
-    // ──────────── 8. Scale bar (pixel-space) ────────────
+    // 8. Scale bar
     const sclPx = canvasWidth - 110;
     const sclPy = H - 40;
     const sclLen = 80;
     ctx.strokeStyle = c.dim;
     ctx.lineWidth = 1;
-    // horizontal line with ticks
     ctx.beginPath();
     ctx.moveTo(sclPx, sclPy); ctx.lineTo(sclPx + sclLen, sclPy);
     ctx.moveTo(sclPx, sclPy - 4); ctx.lineTo(sclPx, sclPy + 4);

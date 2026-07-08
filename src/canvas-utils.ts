@@ -1,6 +1,6 @@
 import { KinematicParams } from './types';
 
-// High-DPI ekranlar için Canvas'ı keskinleştirme yardımcısı
+// Koordinat sistemi: Y = yanal (canvas'ta yatay), Z = düşey (canvas'ta dikey)
 export const setupSharpCanvas = (canvas: HTMLCanvasElement, width: number, height: number): CanvasRenderingContext2D | null => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
@@ -13,24 +13,23 @@ export const setupSharpCanvas = (canvas: HTMLCanvasElement, width: number, heigh
   return ctx;
 };
 
-// Mekanizmayı ekrana sığdırmak için dinamik ölçek ve ofset hesabı (Auto-Fit)
 export const getFitLayout = (w: number, h: number, params: KinematicParams) => {
   const sawRadius = params.D / 2;
-  const minX = -120;
-  const maxX = Math.max(params.dx + sawRadius + 100, 450);
-  const minY = Math.min(-50, params.dy - 120, params.tableY - 80);
-  const maxY = Math.max(params.dy + params.o2c + sawRadius + 100, 520);
+  const minY = -120;
+  const maxY = Math.max(params.dy + sawRadius + 100, 450);
+  const minZ = Math.min(-50, params.dz - 120, params.tableZ - 80);
+  const maxZ = Math.max(params.dz + params.o2c + sawRadius + 100, 520);
 
-  const spanX = maxX - minX;
   const spanY = maxY - minY;
+  const spanZ = maxZ - minZ;
 
   const padding = 32;
-  const scaleX = (w - padding * 2) / spanX;
-  const scaleY = (h - padding * 2) / spanY;
-  const scale = Math.min(scaleX, scaleY, 1.1);
+  const scaleY = (w - padding * 2) / spanY;
+  const scaleZ = (h - padding * 2) / spanZ;
+  const scale = Math.min(scaleY, scaleZ, 1.1);
 
-  const offsetX = padding - minX * scale;
-  const offsetY = h - padding + minY * scale;
+  const offsetY = padding - minY * scale;
+  const offsetZ = h - padding + minZ * scale;
 
-  return { scale, offsetX, offsetY };
+  return { scale, offsetY, offsetZ };
 };

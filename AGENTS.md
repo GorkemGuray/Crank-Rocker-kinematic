@@ -8,6 +8,12 @@
 2. `st_code` — Sysmac Studio ST kodu
 3. `PLCCodeViewer.tsx` — ST kod üretici
 
+### Koordinat Sistemi
+
+Makinede ahşap X ekseninde beslenir. 2D modelde:
+- **Y** = yanal (lateral) — canvas'ta yatay eksen
+- **Z** = düşey (vertical) — canvas'ta dikey eksen, testere yukarı çıkar
+
 ### Kurallar
 
 - `solveKinematics()` ↔ `fForwardKin()`: aynı gövde

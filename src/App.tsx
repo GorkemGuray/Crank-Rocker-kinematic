@@ -12,28 +12,28 @@ const PRESETS = [
   {
     name: "Standart Kesim",
     params: {
-      r: 90, l: 320, dx: 610, dy: 210,
+      r: 90, l: 320, dy: 610, dz: 210,
       o2c: 460, cb: 90, alpha: 0,
-      D: 400, tableY: 525,
-      woodThickness: 40, woodWidth: 120, fenceX: 260
+      D: 400, tableZ: 525,
+      woodThickness: 40, woodWidth: 120, fenceY: 260
     }
   },
   {
     name: "Derin Dalma",
     params: {
-      r: 110, l: 350, dx: 650, dy: 230,
+      r: 110, l: 350, dy: 650, dz: 230,
       o2c: 490, cb: 100, alpha: 10,
-      D: 450, tableY: 550,
-      woodThickness: 70, woodWidth: 150, fenceX: 280
+      D: 450, tableZ: 550,
+      woodThickness: 70, woodWidth: 150, fenceY: 280
     }
   },
   {
     name: "Kompakt",
     params: {
-      r: 70, l: 280, dx: 540, dy: 180,
+      r: 70, l: 280, dy: 540, dz: 180,
       o2c: 400, cb: 80, alpha: 0,
-      D: 300, tableY: 460,
-      woodThickness: 25, woodWidth: 90, fenceX: 220
+      D: 300, tableZ: 460,
+      woodThickness: 25, woodWidth: 90, fenceY: 220
     }
   }
 ];
@@ -111,8 +111,8 @@ export default function App() {
 
             <div className="space-y-2">
               <div className="text-xs font-medium text-gray-400 uppercase tracking-wide">Pivot O2</div>
-              <InputField label="Yatay (dx)" name="dx" value={params.dx} onChange={handleParamChange} />
-              <InputField label="Dikey (dy)" name="dy" value={params.dy} onChange={handleParamChange} />
+              <InputField label="Yanal (dy)" name="dy" value={params.dy} onChange={handleParamChange} />
+              <InputField label="Dusey (dz)" name="dz" value={params.dz} onChange={handleParamChange} />
             </div>
 
             <div className="space-y-2">
@@ -125,10 +125,10 @@ export default function App() {
             <div className="space-y-2">
               <div className="text-xs font-medium text-gray-400 uppercase tracking-wide">Kesim</div>
               <InputField label="Bicak (D)" name="D" value={params.D} onChange={handleParamChange} />
-              <InputField label="Tabla Y" name="tableY" value={params.tableY} onChange={handleParamChange} />
+              <InputField label="Tabla Z" name="tableZ" value={params.tableZ} onChange={handleParamChange} />
               <InputField label="Agac Kalinlik" name="woodThickness" value={params.woodThickness} onChange={handleParamChange} />
               <InputField label="Agac Genislik" name="woodWidth" value={params.woodWidth} onChange={handleParamChange} />
-              <InputField label="Dayama (fenceX)" name="fenceX" value={params.fenceX} onChange={handleParamChange} />
+              <InputField label="Dayama (fenceY)" name="fenceY" value={params.fenceY} onChange={handleParamChange} />
             </div>
 
           </div>

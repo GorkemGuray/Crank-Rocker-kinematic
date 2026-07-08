@@ -21,7 +21,7 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
   const cutDepthTextRef = useRef<HTMLDivElement>(null);
   const woodCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const resetWoodRef = useRef(true);
-  const localPrevBRef = useRef<Point>({ x: 0, y: 0 });
+  const localPrevBRef = useRef<Point>({ y: 0, z: 0 });
 
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
   useEffect(() => { speedRef.current = speed; }, [speed]);
@@ -35,19 +35,18 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
     return () => observer.disconnect();
   }, []);
 
-  const woodLeftEdge = params.fenceX - params.woodWidth;
+  const woodLeftY = params.fenceY - params.woodWidth; // fenceY - width → left edge in Y
 
-  // Trace paths
   const tracePoints = useMemo(() => {
     const bPath: Point[] = [];
     const cPath: Point[] = [];
-    const prev: Point = { x: 0, y: 0 };
+    const prev: Point = { y: 0, z: 0 };
     for (let a = 0; a < 360; a += 2) {
       const res = solveKinematics(a, params, prev);
       if (!res.error) {
-        prev.x = res.Bx; prev.y = res.By;
-        bPath.push({ x: res.Bx, y: res.By });
-        cPath.push({ x: res.Cx, y: res.Cy });
+        prev.y = res.By; prev.z = res.Bz;
+        bPath.push({ y: res.By, z: res.Bz });
+        cPath.push({ y: res.Cy, z: res.Cz });
       }
     }
     return { bPath, cPath };
@@ -55,7 +54,6 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
 
   const ikResult = solveInverseKinematics(ikTargetDepth, params, zeroPhase);
 
-  // Animation loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -71,18 +69,18 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
     resetWoodRef.current = true;
 
     const getLayout = () => getFitLayout(canvasWidth, 480, paramsRef.current);
-    let { scale, offsetX, offsetY } = getLayout();
+    let { scale, offsetY: offY, offsetZ: offZ } = getLayout();
 
-    const sx = (x: number) => offsetX + x * scale;
-    const sy = (y: number) => offsetY - y * scale;
+    const sy = (y: number) => offY + y * scale;
+    const sz = (z: number) => offZ - z * scale;
 
     const render = () => {
       const p = paramsRef.current;
       const sr = p.D / 2;
       const layout = getLayout();
-      scale = layout.scale; offsetX = layout.offsetX; offsetY = layout.offsetY;
+      scale = layout.scale; offY = layout.offsetY; offZ = layout.offsetZ;
 
-      // Rebuild wood canvas if needed
+      // Wood offscreen canvas
       if (!woodCanvasRef.current || woodCanvasRef.current.width !== w || woodCanvasRef.current.height !== h || resetWoodRef.current) {
         if (!woodCanvasRef.current || woodCanvasRef.current.width !== w || woodCanvasRef.current.height !== h) {
           const wc = document.createElement('canvas');
@@ -91,19 +89,19 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
         }
         const wctx = woodCanvasRef.current.getContext('2d')!;
         wctx.clearRect(0, 0, w, h);
-        const sxd = (x: number) => (offsetX + x * scale) * dpr;
-        const syd = (y: number) => (offsetY - y * scale) * dpr;
+        const syd = (y: number) => (offY + y * scale) * dpr;
+        const szd = (z: number) => (offZ - z * scale) * dpr;
         wctx.fillStyle = '#b45309';
-        wctx.fillRect(sxd(woodLeftEdge), syd(p.tableY + p.woodThickness), p.woodWidth * scale * dpr, p.woodThickness * scale * dpr);
+        wctx.fillRect(syd(woodLeftY), szd(p.tableZ + p.woodThickness), p.woodWidth * scale * dpr, p.woodThickness * scale * dpr);
         wctx.strokeStyle = '#78350f';
         wctx.lineWidth = 1.5 * dpr;
-        wctx.strokeRect(sxd(woodLeftEdge), syd(p.tableY + p.woodThickness), p.woodWidth * scale * dpr, p.woodThickness * scale * dpr);
+        wctx.strokeRect(syd(woodLeftY), szd(p.tableZ + p.woodThickness), p.woodWidth * scale * dpr, p.woodThickness * scale * dpr);
         resetWoodRef.current = false;
       }
 
       const angle = (motorAngleRef.current + zeroPhaseRef.current) % 360;
       const pos = solveKinematics(angle, p, localPrevBRef.current);
-      if (!pos.error) localPrevBRef.current = { x: pos.Bx, y: pos.By };
+      if (!pos.error) localPrevBRef.current = { y: pos.By, z: pos.Bz };
 
       ctx.clearRect(0, 0, canvasWidth, 480);
 
@@ -116,11 +114,11 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
 
       // Cut wood
       const wctx = woodCanvasRef.current.getContext('2d')!;
-      const sxd = (x: number) => (offsetX + x * scale) * dpr;
-      const syd = (y: number) => (offsetY - y * scale) * dpr;
+      const syd = (y: number) => (offY + y * scale) * dpr;
+      const szd = (z: number) => (offZ - z * scale) * dpr;
       wctx.globalCompositeOperation = 'destination-out';
       wctx.beginPath();
-      wctx.arc(sxd(pos.Cx), syd(pos.Cy), sr * scale * dpr, 0, 2 * Math.PI);
+      wctx.arc(syd(pos.Cy), szd(pos.Cz), sr * scale * dpr, 0, 2 * Math.PI);
       wctx.fill();
       wctx.globalCompositeOperation = 'source-over';
 
@@ -129,72 +127,75 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      tracePoints.bPath.forEach((pt, i) => i === 0 ? ctx.moveTo(sx(pt.x), sy(pt.y)) : ctx.lineTo(sx(pt.x), sy(pt.y)));
+      tracePoints.bPath.forEach((pt, i) => i === 0 ? ctx.moveTo(sy(pt.y), sz(pt.z)) : ctx.lineTo(sy(pt.y), sz(pt.z)));
       ctx.stroke();
       ctx.strokeStyle = 'rgba(251, 146, 60, 0.15)';
       ctx.beginPath();
-      tracePoints.cPath.forEach((pt, i) => i === 0 ? ctx.moveTo(sx(pt.x), sy(pt.y)) : ctx.lineTo(sx(pt.x), sy(pt.y)));
+      tracePoints.cPath.forEach((pt, i) => i === 0 ? ctx.moveTo(sy(pt.y), sz(pt.z)) : ctx.lineTo(sy(pt.y), sz(pt.z)));
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Table & fence
+      // Reference Z=0 axis
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(sx(-100), sy(0)); ctx.lineTo(sx(p.dx + 200), sy(0));
+      ctx.moveTo(sy(-100), sz(0)); ctx.lineTo(sy(p.dy + 200), sz(0));
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Table
       ctx.strokeStyle = '#b45309';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(sx(-100), sy(p.tableY)); ctx.lineTo(sx(p.dx + 200), sy(p.tableY));
+      ctx.moveTo(sy(-100), sz(p.tableZ)); ctx.lineTo(sy(p.dy + 200), sz(p.tableZ));
       ctx.stroke();
 
+      // Fence
       ctx.fillStyle = '#475569';
-      ctx.fillRect(sx(p.fenceX), sy(p.tableY + 40), 10 * scale, 30 * scale);
+      ctx.fillRect(sy(p.fenceY), sz(p.tableZ + 40), 10 * scale, 30 * scale);
 
-      // Wood
+      // Wood image
       ctx.drawImage(woodCanvasRef.current, 0, 0, w, h, 0, 0, canvasWidth, 480);
 
       // Slider guide
-      if (p.dy !== 0) {
+      if (p.dz !== 0) {
         ctx.fillStyle = '#1e293b';
-        ctx.fillRect(sx(p.dx - 6), sy(Math.min(0, p.dy) + Math.abs(p.dy)), 12 * scale, Math.abs(p.dy) * scale);
+        ctx.fillRect(sy(p.dy - 6), sz(Math.min(0, p.dz) + Math.abs(p.dz)), 12 * scale, Math.abs(p.dz) * scale);
         ctx.strokeStyle = '#334155';
         ctx.lineWidth = 1;
-        ctx.strokeRect(sx(p.dx - 6), sy(Math.min(0, p.dy) + Math.abs(p.dy)), 12 * scale, Math.abs(p.dy) * scale);
+        ctx.strokeRect(sy(p.dy - 6), sz(Math.min(0, p.dz) + Math.abs(p.dz)), 12 * scale, Math.abs(p.dz) * scale);
       }
 
       // Links
-      const dl = (x1: number, y1: number, x2: number, y2: number, color: string, width: number) => {
+      const dl = (y1: number, z1: number, y2: number, z2: number, color: string, width: number) => {
         ctx.beginPath();
         ctx.strokeStyle = color;
         ctx.lineWidth = width;
-        ctx.moveTo(sx(x1), sy(y1)); ctx.lineTo(sx(x2), sy(y2));
+        ctx.moveTo(sy(y1), sz(z1)); ctx.lineTo(sy(y2), sz(z2));
         ctx.stroke();
       };
-      dl(0, 0, pos.Ax, pos.Ay, '#34d399', 3);
-      dl(pos.Ax, pos.Ay, pos.Bx, pos.By, '#60a5fa', 3);
-      dl(pos.O2x, pos.O2y, pos.Cx, pos.Cy, '#fb923c', 4);
-      dl(pos.Cx, pos.Cy, pos.Bx, pos.By, '#f87171', 3);
+      dl(0, 0, pos.Ay, pos.Az, '#34d399', 3);
+      dl(pos.Ay, pos.Az, pos.By, pos.Bz, '#60a5fa', 3);
+      dl(pos.O2y, pos.O2z, pos.Cy, pos.Cz, '#fb923c', 4);
+      dl(pos.Cy, pos.Cz, pos.By, pos.Bz, '#f87171', 3);
 
-      const dc = (x: number, y: number, r: number, color: string, fill = false) => {
+      // Joints
+      const dc = (y: number, z: number, r: number, color: string, fill = false) => {
         ctx.beginPath();
-        ctx.arc(sx(x), sy(y), r, 0, 2 * Math.PI);
+        ctx.arc(sy(y), sz(z), r, 0, 2 * Math.PI);
         if (fill) { ctx.fillStyle = color; ctx.fill(); }
         else { ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.stroke(); }
       };
       dc(0, 0, 5, '#475569', true);
-      dc(pos.O2x, pos.O2y, 5, '#475569', true);
-      dc(pos.Ax, pos.Ay, 4, '#ef4444', true);
-      dc(pos.Bx, pos.By, 4, '#ef4444', true);
-      dc(pos.Cx, pos.Cy, 4, '#34d399', true);
+      dc(pos.O2y, pos.O2z, 5, '#475569', true);
+      dc(pos.Ay, pos.Az, 4, '#ef4444', true);
+      dc(pos.By, pos.Bz, 4, '#ef4444', true);
+      dc(pos.Cy, pos.Cz, 4, '#34d399', true);
 
       // Saw
       ctx.beginPath();
-      ctx.arc(sx(pos.Cx), sy(pos.Cy), sr * scale, 0, 2 * Math.PI);
+      ctx.arc(sy(pos.Cy), sz(pos.Cz), sr * scale, 0, 2 * Math.PI);
       ctx.fillStyle = 'rgba(148, 163, 184, 0.15)';
       ctx.fill();
       ctx.strokeStyle = '#475569';
@@ -205,18 +206,18 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(sx(pos.Cx - cr), sy(pos.Cy)); ctx.lineTo(sx(pos.Cx + cr), sy(pos.Cy));
-      ctx.moveTo(sx(pos.Cx), sy(pos.Cy - cr)); ctx.lineTo(sx(pos.Cx), sy(pos.Cy + cr));
+      ctx.moveTo(sy(pos.Cy - cr), sz(pos.Cz)); ctx.lineTo(sy(pos.Cy + cr), sz(pos.Cz));
+      ctx.moveTo(sy(pos.Cy), sz(pos.Cz - cr)); ctx.lineTo(sy(pos.Cy), sz(pos.Cz + cr));
       ctx.stroke();
-      // diameter label at 45°
+      // diameter label
       ctx.fillStyle = '#475569';
       ctx.font = 'bold 10px Inter, system-ui';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const dang = Math.PI / 4;
-      ctx.fillText(`ø${p.D}`, sx(pos.Cx + sr * 0.6 * Math.cos(dang)), sy(pos.Cy + sr * 0.6 * Math.sin(dang)));
+      ctx.fillText(`ø${p.D}`, sy(pos.Cy + sr * 0.6 * Math.cos(dang)), sz(pos.Cz + sr * 0.6 * Math.sin(dang)));
 
-      const cutDepth = pos.Cy + sr - p.tableY;
+      const cutDepth = pos.Cz + sr - p.tableZ;
       if (cutDepthTextRef.current) cutDepthTextRef.current.textContent = `${cutDepth.toFixed(1)} mm`;
     };
 
@@ -233,7 +234,7 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
     render();
     frameId = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(frameId);
-  }, [canvasWidth, params, zeroPhase, tracePoints, woodLeftEdge]);
+  }, [canvasWidth, params, zeroPhase, tracePoints, woodLeftY]);
 
   return (
     <div ref={containerRef} className="border border-gray-200 rounded bg-gray-50 p-2">
@@ -272,7 +273,6 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
         </div>
       </div>
 
-      {/* IK section */}
       <div className="mt-3 pt-3 border-t border-gray-200 flex items-center gap-4 text-xs text-gray-500">
         <div className="flex items-center gap-2">
           <span>IK Hedef:</span>
@@ -285,7 +285,7 @@ export const SimulationCanvas: React.FC<{ params: KinematicParams; zeroPhase: nu
           <span>mm</span>
         </div>
         <div>
-          Acı: {ikResult.error ? (
+          Aci: {ikResult.error ? (
             <span className="text-rose-400">{ikResult.msg}</span>
           ) : (
             <span className="text-emerald-400 font-medium">{ikResult.targetVirtualAngle.toFixed(1)}°</span>

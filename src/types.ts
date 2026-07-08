@@ -1,32 +1,32 @@
 export interface KinematicParams {
   r: number;
   l: number;
-  dx: number;
-  dy: number;
+  dy: number;   // O₂ Y-offset (lateral)
+  dz: number;   // O₂ Z-offset (vertical)
   o2c: number;
   cb: number;
   alpha: number;
   D: number;
-  tableY: number;
+  tableZ: number;
   woodThickness: number;
   woodWidth: number;
-  fenceX: number;
+  fenceY: number; // fence lateral (Y) position
 }
 
 export interface Point {
-  x: number;
   y: number;
+  z: number;
 }
 
 export interface KinematicResult {
-  Ax: number;
   Ay: number;
-  O2x: number;
+  Az: number;
   O2y: number;
-  Bx: number;
+  O2z: number;
   By: number;
-  Cx: number;
+  Bz: number;
   Cy: number;
+  Cz: number;
   error: boolean;
 }
 

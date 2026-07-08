@@ -20,17 +20,17 @@ export const StrokeDiagramCanvas: React.FC<{ params: KinematicParams }> = ({ par
     if (!canvas) return;
 
     const points: { angle: number; cutDepth: number }[] = [];
-    let minCy = Infinity, maxCy = -Infinity;
-    const prev: Point = { x: 0, y: 0 };
+    let minCz = Infinity, maxCz = -Infinity;
+    const prev: Point = { y: 0, z: 0 };
 
     for (let a = 0; a <= 360; a += 1) {
       const res = solveKinematics(a, params, prev);
       if (!res.error) {
-        prev.x = res.Bx; prev.y = res.By;
-        const cd = res.Cy + params.D / 2 - params.tableY;
+        prev.y = res.By; prev.z = res.Bz;
+        const cd = res.Cz + params.D / 2 - params.tableZ;
         points.push({ angle: a, cutDepth: cd });
-        if (res.Cy < minCy) minCy = res.Cy;
-        if (res.Cy > maxCy) maxCy = res.Cy;
+        if (res.Cz < minCz) minCz = res.Cz;
+        if (res.Cz > maxCz) maxCz = res.Cz;
       }
     }
 
@@ -43,7 +43,6 @@ export const StrokeDiagramCanvas: React.FC<{ params: KinematicParams }> = ({ par
     const gw = canvasWidth - pl - pr;
     const gh = height - pt - pb;
 
-    // Axes
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -60,8 +59,8 @@ export const StrokeDiagramCanvas: React.FC<{ params: KinematicParams }> = ({ par
     }
 
     const sr = params.D / 2;
-    const minDepth = minCy + sr - params.tableY;
-    const maxDepth = maxCy + sr - params.tableY;
+    const minDepth = minCz + sr - params.tableZ;
+    const maxDepth = maxCz + sr - params.tableZ;
     const rMin = Math.min(0, minDepth - 5);
     const rMax = Math.max(maxDepth + 5, params.woodThickness + 5);
     const span = rMax - rMin;
@@ -74,7 +73,6 @@ export const StrokeDiagramCanvas: React.FC<{ params: KinematicParams }> = ({ par
       ctx.beginPath(); ctx.moveTo(pl - 4, py); ctx.lineTo(pl, py); ctx.stroke();
     }
 
-    // Wood boundary
     const wy = height - pb - ((params.woodThickness - rMin) / span) * gh;
     if (wy >= pt && wy <= height - pb) {
       ctx.strokeStyle = 'rgba(217, 119, 6, 0.4)';
@@ -83,14 +81,12 @@ export const StrokeDiagramCanvas: React.FC<{ params: KinematicParams }> = ({ par
       ctx.setLineDash([]);
     }
 
-    // Table reference
     const ty = height - pb - ((0 - rMin) / span) * gh;
     if (ty >= pt && ty <= height - pb) {
       ctx.strokeStyle = 'rgba(180, 83, 9, 0.5)';
       ctx.beginPath(); ctx.moveTo(pl, ty); ctx.lineTo(canvasWidth - pr, ty); ctx.stroke();
     }
 
-    // Curve
     if (points.length > 0) {
       ctx.strokeStyle = '#6366f1';
       ctx.lineWidth = 2;
