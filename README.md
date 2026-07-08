@@ -12,17 +12,28 @@ npm run dev        # geliştirme sunucusu → http://localhost:5173
 npm run build      # üretim derlemesi → dist/
 ```
 
+## Koordinat Sistemi
+
+| Eksen | Açıklama | 2D'de |
+|---|---|---|
+| **Y** | Yanal (lateral) | Canvas'ta yatay |
+| **Z** | Düşey (vertical), testere yukarı çıkar | Canvas'ta dikey |
+| **X** | Besleme yönü (ahşap akışı) | 2D modelde yok |
+
+Tabla Z=0 referans noktasıdır. Pozitif Z = tabla üstü, negatif Z = tabla altı.
+
 ## Mimari
 
 | Dizin/Dosya | Açıklama |
 |---|---|
-| `src/kinematics.ts` | İleri ve ters kinematik çözücü (JS) — ST kodu ile birebir uyumlu |
-| `src/canvas-utils.ts` | High-DPI canvas ve auto-fit layout yardımcıları |
-| `src/components/SimulationCanvas.tsx` | Canlı simülasyon (animasyon, ahşap kesme, metrikler, IK) |
-| `src/components/BlueprintCanvas.tsx` | Teknik şema (ölçülendirme, mafsal etiketleri, skala barı) |
+| `src/kinematics.ts` | İleri kinematik, ters kinematik, cut window (JS) |
+| `src/canvas-utils.ts` | High-DPI canvas ve auto-fit layout |
+| `src/components/SimulationCanvas.tsx` | Canlı simülasyon + kesim penceresi |
+| `src/components/BlueprintCanvas.tsx` | Teknik şema (ölçülendirme, skala) |
 | `src/components/StrokeDiagramCanvas.tsx` | Dalma derinliği / açı grafiği |
-| `src/components/PLCCodeViewer.tsx` | PLC Structured Text kod üretici |
-| `st_code` | Sysmac Studio (IEC 61131-3) ST kodu — referans dosyası |
+| `src/components/PLCCodeViewer.tsx` | ST kod üretici (dinamik) |
+| `st_code` | Sysmac Studio ST referansı |
+| `AGENTS.md` | Geliştirme notları ve uyumluluk kuralları |
 
 ## Kinematik Model
 
@@ -32,7 +43,7 @@ Dört-kol mekanizması (four-bar linkage):
 - **A** → Krank pimi
 - **B** → Biyel-Sarkaç mafsalı
 - **C** → Testere merkezi
-- **O₂** → Sarkaç sabit pivotu (`dx`, `dy`)
+- **O₂** → Sarkaç sabit pivotu (`dy`, `dz`)
 
 ### Parametreler
 
@@ -40,15 +51,26 @@ Dört-kol mekanizması (four-bar linkage):
 |---|---|---|
 | `r` | Krank yarıçapı | mm |
 | `l` | Biyel uzunluğu | mm |
-| `dx`, `dy` | O₂ pivot konumu (O₁'e göre) | mm |
+| `dy`, `dz` | O₂ pivot konumu (Y=lateral, Z=düşey) | mm |
 | `O2C` | Sarkaç kolu | mm |
 | `CB` | Pim ofset mesafesi | mm |
 | `alpha` | Pim ofset açısı | ° |
 | `D` | Testere bıçak çapı | mm |
-| `tableY` | Kesim tablası yüksekliği | mm |
-| `woodThickness` | Kesilecek malzeme kalınlığı | mm |
-| `woodWidth` | Kesilecek malzeme genişliği | mm |
-| `fenceX` | Kılavuz dayama konumu | mm |
+| `tableZ` | Kesim tablası Z=0 referansı | mm |
+| `woodThickness` | Malzeme kalınlığı | mm |
+| `woodWidth` | Malzeme genişliği | mm |
+| `fenceY` | Kılavuz dayama konumu (Y) | mm |
+
+## Özellikler
+
+- **Canlı simülasyon** — delta-time animasyon, ahşap kesme görselleştirmesi
+- **Teknik şema** — ölçülendirme, mafsal etiketleri, skala barı
+- **Strok diyagramı** — 0-360° dalma derinliği eğrisi
+- **Kesim penceresi** — ahşap kalınlık/genişlik ve bıçak çapına göre motor giriş/çıkış açılarını hesaplar
+- **Park/Kesim IK** — bekleme konumu (-5mm tabla altı) ve kesim hedefi için motor açıları
+- **Motor offset** — kullanıcı tüm açılara ± manuel düzeltme ekleyebilir
+- **PLC ST kod üretici** — parametre değiştikçe güncellenen IEC 61131-3 kodu
+- **Preset şablonları** — farklı makine konfigürasyonlarına tek tıkla geçiş
 
 ## Sürümler
 
@@ -58,4 +80,4 @@ Dört-kol mekanizması (four-bar linkage):
 | PLC Kodu | `st_code` | IEC 61131-3 ST (Omron Sysmac NX/NJ) |
 | PLC Kod Üretici | `src/components/PLCCodeViewer.tsx` | Dinamik ST çıktı |
 
-Tüm katmanlar aynı matematiksel modeli kullanır.
+Üç katman da aynı matematiksel modeli kullanır. Detaylar için `AGENTS.md`'ye bakın.
