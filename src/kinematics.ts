@@ -1,4 +1,4 @@
-import { KinematicParams, Point, KinematicResult, IKResult } from './types';
+import { KinematicParams, Point, KinematicResult, IKResult, CutWindow } from './types';
 
 // Krank-sarkaç mekanizması kinematik çözücü
 // Koordinat sistemi: Y = yanal (yatay), Z = düşey (testere yukarı çıkar)
@@ -136,4 +136,68 @@ export const solveInverseKinematics = (targetDepth: number, params: KinematicPar
   const targetVirtualAngle = (anglePhysical - zeroPhase + 360) % 360;
 
   return { error: false, targetVirtualAngle, anglePhysical1: anglePhysical };
+};
+
+// Kesim Penceresi: ahsap kalinlik/genislik ve testere capina gore
+// testerenin ahsaba girdigi ve ciktigi motor acilarini bulur.
+export const findCutWindow = (params: KinematicParams, zeroPhase: number): CutWindow => {
+  const sawR = params.D / 2;
+  const woodLeftY = params.fenceY - params.woodWidth;
+  const woodTopZ = params.tableZ + params.woodThickness;
+
+  // 0.1° adimla tara, kesim var/yok boolean array
+  const step = 0.1;
+  const len = Math.round(360 / step);
+  const cutting: boolean[] = new Array(len);
+  const prev: Point = { y: 0, z: 0 };
+
+  for (let i = 0; i < len; i++) {
+    const a = i * step;
+    const res = solveKinematics(a, params, prev);
+    if (!res.error) {
+      prev.y = res.By; prev.z = res.Bz;
+      const { Cy, Cz } = res;
+      // Saw circle overlaps wood rectangle?
+      const zOverlap = (Cz - sawR) < woodTopZ && (Cz + sawR) > params.tableZ;
+      const yOverlap = (Cy - sawR) < params.fenceY && (Cy + sawR) > woodLeftY;
+      cutting[i] = zOverlap && yOverlap;
+    } else {
+      cutting[i] = false;
+    }
+  }
+
+  // Find entry/exit from booleans — detect rising/falling edges
+  let entryIdx = -1, exitIdx = -1;
+  for (let i = 1; i < len; i++) {
+    if (!cutting[i - 1] && cutting[i] && entryIdx === -1) entryIdx = i;
+    if (cutting[i - 1] && !cutting[i] && entryIdx !== -1 && exitIdx === -1) exitIdx = i;
+  }
+  // Wrap-around: if cutting continues past 360 into 0
+  if (cutting[len - 1] && cutting[0]) {
+    // find first gap
+    let firstGap = -1;
+    for (let i = 1; i < len && firstGap === -1; i++) {
+      if (!cutting[i]) firstGap = i;
+    }
+    if (firstGap > 0) {
+      exitIdx = firstGap;
+      // entry is after the gap — find it
+      for (let i = firstGap + 1; i < len; i++) {
+        if (cutting[i]) { entryIdx = i; break; }
+      }
+    }
+  }
+
+  if (entryIdx === -1 || exitIdx === -1) {
+    return { error: true, msg: "Ahsaba ulasilamiyor!", entryAngle: 0, exitAngle: 0, parkAngle: 0 };
+  }
+
+  const entryAngle = ((entryIdx * step) - zeroPhase + 360) % 360;
+  const exitAngle  = ((exitIdx  * step) - zeroPhase + 360) % 360;
+
+  // park = IK for -5mm (tableZ alti, bekleme)
+  const parkRes = solveInverseKinematics(-5, params, zeroPhase);
+  const parkAngle = parkRes.error ? 0 : parkRes.targetVirtualAngle;
+
+  return { error: false, entryAngle, exitAngle, parkAngle };
 };

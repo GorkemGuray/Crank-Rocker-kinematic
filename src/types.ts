@@ -36,3 +36,11 @@ export interface IKResult {
   targetVirtualAngle: number;
   anglePhysical1: number;
 }
+
+export interface CutWindow {
+  error: boolean;
+  msg?: string;
+  entryAngle: number;   // testerenin ahsaba ilk girdigi motor acisi [°]
+  exitAngle: number;    // testerenin ahsabi terk ettigi motor acisi [°]
+  parkAngle: number;    // bekleme konumu motor acisi (default -5mm) [°]
+}
