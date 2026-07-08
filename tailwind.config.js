@@ -2,7 +2,7 @@
 export default {
   content: [
     "./index.html",
-    "./app.tsx",
+    "./src/**/*.{js,ts,jsx,tsx}",
     "./main.tsx"
   ],
   theme: {
