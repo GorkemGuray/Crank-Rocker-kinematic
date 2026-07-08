@@ -256,8 +256,80 @@ END_FUNCTION
 
 
 // ════════════════════════════════════════════════════════════════
-//  MAIN PROGRAM
+//  CUT WINDOW  (ahsabin geometrisine gore giris/cikis acilari)
+//  1° adimla 360 iterasyon — init'te bir kere calisir.
 // ════════════════════════════════════════════════════════════════
+FUNCTION fCutWindow : BOOL
+VAR_INPUT
+    geo       : MachineGeometry;
+    O2B       : LREAL;
+    betaRad   : LREAL;
+    sawDia    : LREAL;
+    tableZ    : LREAL;
+    woodThick : LREAL;
+    woodWidth : LREAL;
+    fenceY    : LREAL;
+    mechOffsetDeg : LREAL;
+END_VAR
+VAR_OUTPUT
+    entryAngle : LREAL;
+    exitAngle  : LREAL;
+    parkAngle  : LREAL;
+END_VAR
+VAR
+    sr, woodLeftY, woodTopZ : LREAL;
+    a : DINT;
+    prevBy, prevBz : LREAL;
+    Ay, Az, By, Bz, Cy, Cz : LREAL;
+    valid, cutting, prevCutting, foundEntry, foundExit : BOOL;
+    ikErr : BOOL;
+END_VAR
+
+    sr := sawDia / 2.0;
+    woodLeftY := fenceY - woodWidth;
+    woodTopZ  := tableZ + woodThick;
+    foundEntry := FALSE; foundExit := FALSE;
+    entryAngle := 0.0; exitAngle := 0.0;
+    prevCutting := FALSE;
+
+    FOR a := 0 TO 359 DO
+        prevBy := 0.0; prevBz := 0.0;
+        valid := fForwardKin(geo, O2B, betaRad, DINT_TO_LREAL(a),
+                             prevBy, prevBz,
+                             Ay => Ay, Az => Az,
+                             By => By, Bz => Bz,
+                             Cy => Cy, Cz => Cz);
+        IF NOT valid THEN
+            prevCutting := FALSE;
+        ELSE
+            cutting := (Cz - sr) < woodTopZ AND (Cz + sr) > tableZ
+                   AND (Cy - sr) < fenceY AND (Cy + sr) > woodLeftY;
+
+            IF NOT prevCutting AND cutting AND NOT foundEntry THEN
+                entryAngle := DINT_TO_LREAL(a);
+                foundEntry := TRUE;
+            END_IF;
+            IF prevCutting AND NOT cutting AND NOT foundExit THEN
+                exitAngle := DINT_TO_LREAL(a);
+                foundExit := TRUE;
+            END_IF;
+            prevCutting := cutting;
+        END_IF;
+    END_FOR;
+
+    IF foundEntry AND NOT foundExit THEN
+        exitAngle := 360.0;
+    END_IF;
+
+    parkAngle := fInverseKin(geo, O2B, betaRad, sawDia, tableZ, -5.0, mechOffsetDeg,
+                             error => ikErr);
+
+    entryAngle := fNormDeg(entryAngle - mechOffsetDeg);
+    exitAngle  := fNormDeg(exitAngle  - mechOffsetDeg);
+    fCutWindow := foundEntry;
+END_FUNCTION
+
+
 PROGRAM TestereKinematik
 VAR
     // ── Girisler ──
@@ -304,6 +376,9 @@ VAR
     MechError  : BOOL;
     MinSawDia  : LREAL;
     MaxDepth   : LREAL;
+    CutEntryAngle : LREAL;
+    CutExitAngle  : LREAL;
+    ParkAngle     : LREAL;
 
     RunCycles  : UDINT;
 END_VAR
@@ -341,6 +416,13 @@ IF NOT InitDone THEN
         END_IF;
     END_FOR;
     InitDone := TRUE;
+
+    // Cut window — mech offset hazir, sah simdi hesapla
+    Dummy1 := fCutWindow(Geo, O2B_val, Beta_val,
+                         SawDia, TableZ, WoodThick, WoodWidth, FenceY, MechOffset,
+                         entryAngle => CutEntryAngle,
+                         exitAngle  => CutExitAngle,
+                         parkAngle  => ParkAngle);
 END_IF;
 
 // ════════════════════════════════════════════════════════════════
